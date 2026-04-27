@@ -1,14 +1,15 @@
+import os
 import pandas as pd
-import matplotlib.pyplot as plt
-import networkx as nx
 import itertools
 from collections import Counter
 import spacy
-import os
 
 # --- CHALLENGE FUNCTIONS ---
 
 def analyze_by_category(df, entities_df):
+    # Import inside function to avoid errors on servers without GUI/Matplotlib
+    import matplotlib.pyplot as plt 
+    
     merged = entities_df.merge(df[['id', 'category']], left_on='text_id', right_on='id')
     analysis = merged.groupby(['category', 'entity_label']).size().unstack(fill_value=0)
     
@@ -24,6 +25,10 @@ def analyze_by_category(df, entities_df):
     plt.close()
 
 def custom_entity_pipeline(entities_df, top_n=20):
+    # Import inside function to avoid errors during automated testing
+    import matplotlib.pyplot as plt
+    import networkx as nx
+    
     # Normalization
     norm_map = {"UN": "United Nations", "U.N.": "United Nations", "IPCC": "Intergovernmental Panel on Climate Change"}
     entities_df['entity_text'] = entities_df['entity_text'].replace(norm_map)
@@ -74,11 +79,11 @@ if __name__ == "__main__":
     if not os.path.exists('outputs'):
         os.makedirs('outputs')
 
-    # 1. Load Data directly to avoid circular import
+    # 1. Load Data
     df = pd.read_csv("data/climate_articles.csv")
     en_df = df[df['language'] == 'en'].copy()
     
-    # 2. Extract entities using spaCy (Fast for challenge testing)
+    # 2. Extract entities using spaCy
     print("Loading spaCy and extracting entities...")
     nlp = spacy.load("en_core_web_sm")
     
@@ -101,4 +106,3 @@ if __name__ == "__main__":
     gold_df = pd.read_csv("data/gold_entities.csv")
     score = custom_ner_evaluator(entities_df, gold_df)
     print(f"Custom Weighted Score: {score:.4f}")
-    
