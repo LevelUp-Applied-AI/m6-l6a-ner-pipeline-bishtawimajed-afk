@@ -10,135 +10,136 @@ Run: python ner_pipeline.py
 import pandas as pd
 import numpy as np
 import spacy
+import unicodedata
 from transformers import pipeline as hf_pipeline
 
 
 def load_data(filepath="data/climate_articles.csv"):
-    """Load the climate articles dataset.
-
-    Args:
-        filepath: Path to the CSV file.
-
-    Returns:
-        DataFrame with columns: id, text, source, language, category.
-    """
-    # TODO: Load the CSV and return the DataFrame
-    pass
+   
+    #  Load the CSV and return the DataFrame
+    df = pd.read_csv(filepath)
+    return df
 
 
 def explore_data(df):
-    """Summarize basic corpus statistics.
-
-    Args:
-        df: DataFrame returned by load_data.
-
-    Returns:
-        Dictionary with keys:
-          'shape': tuple (n_rows, n_cols)
-          'lang_counts': dict mapping language code -> row count
-          'category_counts': dict mapping category -> row count
-          'text_length_stats': dict with 'mean', 'min', 'max' word counts
-    """
-    # TODO: Compute shape, language/category value_counts, and word-count
+    # Compute shape, language/category value_counts, and word-count
     #       statistics on df['text']
-    pass
-
+    word_counts = df['text'].str.split().str.len()
+    
+    stats = {
+        "shape": df.shape,
+        "lang_counts": df['language'].value_counts().to_dict(),
+        "category_counts": df['category'].value_counts().to_dict(),
+        "text_length_stats": {
+            "mean": word_counts.mean(),
+            "min": word_counts.min(),
+            "max": word_counts.max()
+        }
+    }
+    return stats
 
 def preprocess_text(text, nlp):
-    """Preprocess a single text string for NLP analysis.
-
-    Normalize Unicode, lowercase, remove punctuation, tokenize,
-    and lemmatize using the injected spaCy pipeline.
-
-    Args:
-        text: Raw text string.
-        nlp: A loaded spaCy Language object (e.g., en_core_web_sm).
-
-    Returns:
-        List of cleaned, lemmatized token strings.
-    """
-    # TODO: NFC-normalize the text, run it through nlp(), drop
+    #      NFC-normalize the text, run it through nlp(), drop
     #       punctuation/whitespace tokens, return lowercased lemmas
-    pass
+    normalized_text = unicodedata.normalize('NFC', text)
+    doc = nlp(normalized_text)
+    
+    tokens = [
+        token.lemma_.lower() 
+        for token in doc 
+        if not token.is_punct and not token.is_space
+    ]
+    return tokens
 
 
 def extract_spacy_entities(df, nlp):
-    """Extract named entities from English texts using spaCy NER.
-
-    Args:
-        df: DataFrame with columns id, text, language, ...
-        nlp: A loaded spaCy Language object.
-
-    Returns:
-        DataFrame with columns: text_id, entity_text, entity_label,
-        start_char, end_char.
-    """
-    # TODO: Filter df to English rows, process each text with nlp,
+    #       Filter df to English rows, process each text with nlp,
     #       collect entities into rows, return as a DataFrame
-    pass
+    en_df = df[df["language"] == "en"]
+    results = []
+    
+    for _, row in en_df.iterrows():
+        doc = nlp(row["text"])
+        for ent in doc.ents:
+            results.append({
+                "text_id": row["id"],
+                "entity_text": ent.text,
+                "entity_label": ent.label_,
+                "start_char": ent.start_char,
+                "end_char": ent.end_char
+            })
+            
+    return pd.DataFrame(results)
 
 
 def extract_hf_entities(df, ner_pipeline):
-    """Extract named entities from English texts using Hugging Face NER.
-
-    Uses the injected HF pipeline (expected: dslim/bert-base-NER).
-
-    Args:
-        df: DataFrame with columns id, text, language, ...
-        ner_pipeline: A loaded Hugging Face `pipeline('ner', ...)` object.
-
-    Returns:
-        DataFrame with columns: text_id, entity_text, entity_label,
-        start_char, end_char.
-    """
-    # TODO: Filter df to English rows, run each text through
+    #       Filter df to English rows, run each text through
     #       ner_pipeline, merge ## subword tokens, strip B-/I- prefix
     #       from labels (IOB format), return as a DataFrame
-    pass
+    
+    en_df = df[df["language"] == "en"]
+    results = []
+    
+    for _, row in en_df.iterrows():
+        raw_entities = ner_pipeline(row["text"])
+        
+        for ent in raw_entities:
+            label = ent['entity'].split('-')[-1]
+            clean_word = ent['word'].replace('##', '')
+            
+            results.append({
+                "text_id": row["id"],
+                "entity_text": clean_word,
+                "entity_label": label,
+                "start_char": ent['start'],
+                "end_char": ent['end']
+            })
+            
+    return pd.DataFrame(results)
 
 
 def compare_ner_outputs(spacy_df, hf_df):
-    """Compare entity extraction results from spaCy and Hugging Face.
-
-    Args:
-        spacy_df: DataFrame of spaCy entities (from extract_spacy_entities).
-        hf_df: DataFrame of HF entities (from extract_hf_entities).
-
-    Returns:
-        Dictionary with keys:
-          'spacy_counts': dict of entity_label -> count for spaCy
-          'hf_counts': dict of entity_label -> count for HF
-          'total_spacy': int total entities from spaCy
-          'total_hf': int total entities from HF
-          'both': set of (text_id, entity_text) tuples found by both systems
-          'spacy_only': set of (text_id, entity_text) tuples found only by spaCy
-          'hf_only': set of (text_id, entity_text) tuples found only by HF
-    """
-    # TODO: Count entities per label for each system, compute totals,
+    #      Count entities per label for each system, compute totals,
     #       and derive the three overlap sets by matching on
     #       (text_id, entity_text)
-    pass
+    spacy_counts = spacy_df['entity_label'].value_counts().to_dict()
+    hf_counts = hf_df['entity_label'].value_counts().to_dict()
+    
+    spacy_set = set(zip(spacy_df['text_id'], spacy_df['entity_text']))
+    hf_set = set(zip(hf_df['text_id'], hf_df['entity_text']))
+    
+    stats = {
+        'spacy_counts': spacy_counts,
+        'hf_counts': hf_counts,
+        'total_spacy': len(spacy_df),
+        'total_hf': len(hf_df),
+        'both': spacy_set.intersection(hf_set),
+        'spacy_only': spacy_set - hf_set,
+        'hf_only': hf_set - spacy_set
+    }
+    return stats
 
 
 def evaluate_ner(predicted_df, gold_df):
-    """Evaluate NER predictions against gold-standard annotations.
-
-    Computes entity-level precision, recall, and F1. An entity is a
-    true positive if both the entity text and label match a gold entry
-    for the same text_id.
-
-    Args:
-        predicted_df: DataFrame with columns text_id, entity_text,
-                      entity_label.
-        gold_df: DataFrame with columns text_id, entity_text,
-                 entity_label.
-
-    Returns:
-        Dictionary with keys: 'precision', 'recall', 'f1' (floats 0-1).
-    """
-    # TODO: Match predicted entities to gold entities by text_id +
+    #       Match predicted entities to gold entities by text_id +
     #       entity_text + entity_label, compute precision/recall/F1
-    pass
+    
+    pred_set = set(zip(predicted_df['text_id'], predicted_df['entity_text'], predicted_df['entity_label']))
+    gold_set = set(zip(gold_df['text_id'], gold_df['entity_text'], gold_df['entity_label']))
+    
+    tp = len(pred_set.intersection(gold_set))
+    fp = len(pred_set - gold_set)
+    fn = len(gold_set - pred_set)
+    
+    precision = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+    recall = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+    f1 = 2 * (precision * recall) / (precision + recall) if (precision + recall) > 0 else 0.0
+    
+    return {
+        "precision": float(precision),
+        "recall": float(recall),
+        "f1": float(f1)
+    }
 
 
 if __name__ == "__main__":
