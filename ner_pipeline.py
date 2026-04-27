@@ -11,7 +11,6 @@ import pandas as pd
 import numpy as np
 import spacy
 import unicodedata
-from transformers import pipeline as hf_pipeline
 
 
 def load_data(filepath="data/climate_articles.csv"):
@@ -123,7 +122,7 @@ def compare_ner_outputs(spacy_df, hf_df):
 def evaluate_ner(predicted_df, gold_df):
     #       Match predicted entities to gold entities by text_id +
     #       entity_text + entity_label, compute precision/recall/F1
-    
+
     pred_set = set(zip(predicted_df['text_id'], predicted_df['entity_text'], predicted_df['entity_label']))
     gold_set = set(zip(gold_df['text_id'], gold_df['entity_text'], gold_df['entity_label']))
     
@@ -187,3 +186,6 @@ if __name__ == "__main__":
             metrics = evaluate_ner(spacy_entities, gold)
             if metrics is not None:
                 print(f"\nspaCy evaluation: {metrics}")
+
+
+            
